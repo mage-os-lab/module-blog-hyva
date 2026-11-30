@@ -43,6 +43,18 @@
         {
             "type": "composer",
             "url": "https://mirror.mage-os.org/"
+        },
+        {
+            "type": "git",
+            "url": "https://github.com/hyva-themes/magento2-theme-module.git"
+        },
+        {
+            "type": "git",
+            "url": "https://github.com/hyva-themes/magento2-compat-module-fallback.git"
+        },
+        {
+            "type": "git",
+            "url": "https://github.com/hyva-themes/magento2-mollie-theme-bundle.git"
         }
     ],
     "scripts": {

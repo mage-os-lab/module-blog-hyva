@@ -119,9 +119,9 @@ Quality gates match the main module:
 composer test          # unit + phpstan + cs-fixer + phpcs
 ```
 
-PHPStan cannot see `Hyva\…` classes without licence credentials, so those are ignored in
-[`phpstan.neon`](phpstan.neon); the plugin's signatures are verified against a real Hyvä install
-instead.
+Hyvä's packages are open source and install from the GitHub repositories listed in
+`composer.json`, so no licence credentials are needed, and PHPStan checks the plugin against the
+real `Hyva\…` classes.
 
 ## Licence
 

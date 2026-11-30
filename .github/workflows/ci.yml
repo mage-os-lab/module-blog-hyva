@@ -8,48 +8,81 @@ on:
     branches:
       - main
 
-# Hyvä is commercial and on no public repository, so EVERY job that runs
-# `composer install` needs credentials — this package requires
-# hyva-themes/magento2-theme-module and magento2-compat-module-fallback.
-# Set COMPOSER_AUTH as a repository secret, in composer's auth JSON form:
-#
-#   {"http-basic":{"hyva-themes.repo.packagist.com":{"username":"token","password":"…"}}}
-#
-# Without it composer cannot resolve hyva-themes/*, and every job fails at
-# install rather than on anything this repo controls.
-env:
-  COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+# Hyvä's packages are open source (OSL-3.0) but not on Packagist, so composer.json installs
+# hyva-themes/* from their GitHub repositories. No credentials are needed. Composer reads
+# repositories from the root package only, which is why graycore's check-extension workflow
+# cannot install this module: the compile job below does the same setup and adds them itself.
 
 jobs:
+  test:
+    name: Tests and static analysis (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bcmath, gd, intl, soap, xsl, zip
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: composer test # unit + phpstan + cs-fixer + phpcs
+
   compute_matrix:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.supported-version.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: graycoreio/github-actions-magento2/supported-version@v8.10.0
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.1.0
         id: supported-version
-      - run: echo ${{ steps.supported-version.outputs.matrix }}
+      - run: echo '${{ steps.supported-version.outputs.matrix }}'
 
-  check-extension:
+  compile:
+    name: DI compile (${{ matrix.magento }})
     needs: compute_matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@v8.10.0
-    with:
-      matrix: ${{ needs.compute_matrix.outputs.matrix }}
-    secrets:
-      composer_auth: ${{ secrets.COMPOSER_AUTH }}
-
-  # The jobs below cover checks not performed by check-extension.yaml
-  # (which handles unit tests, integration tests, phpcs, and DI compile).
-  static:
-    name: PHPStan
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.compute_matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
-        with: { php-version: '8.3' }
-      - run: composer install --no-interaction --prefer-dist
-      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.1.0
+        id: setup-magento
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v${{ matrix.composer }}
+          mode: extension
+          magento_version: ${{ matrix.magento }}
+
+      - name: Add the Hyvä and extension repositories
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: |
+          for url in $(jq -r '.repositories[] | select(.type == "git") | .url' "$GITHUB_WORKSPACE/composer.json"); do
+            composer config "repositories.$(basename "$url" .git)" git "$url"
+          done
+          composer config repositories.local path "$GITHUB_WORKSPACE"
+
+      - name: Require the extension
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: composer require "$(jq -r .name "$GITHUB_WORKSPACE/composer.json"):@dev" --no-install
+
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.1.0
+        with:
+          composer_cache_key: ${{ matrix.magento }}
+          working-directory: ${{ steps.setup-magento.outputs.path }}
+
+      - name: Composer install
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_MIRROR_PATH_REPOS: 1
+
+      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.1.0
+        with:
+          path: ${{ steps.setup-magento.outputs.path }}
 
   templates:
     name: Template lint
@@ -59,7 +92,6 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3' }
       # The template set is the bulk of this package and none of the PHP
-      # tooling covers it — phpcs and phpstan both scan Plugin/ only. Needs no
-      # composer install, so it still reports if the Hyvä credentials expire.
+      # tooling covers it — phpcs and phpstan both scan Plugin/ only.
       - name: Lint templates
         run: find view -name '*.phtml' -print0 | xargs -0 -n1 php -l
