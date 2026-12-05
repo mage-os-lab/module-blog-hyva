@@ -35,8 +35,10 @@ jobs:
     outputs:
       matrix: ${{ steps.supported-version.outputs.matrix }}
     steps:
-      - uses: graycoreio/github-actions-magento2/supported-version@v9.1.0
+      - uses: graycoreio/github-actions-magento2/supported-version@v9.3.0
         id: supported-version
+        with:
+          project: ecosystem
       - run: echo '${{ steps.supported-version.outputs.matrix }}'
 
   compile:
@@ -49,13 +51,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: graycoreio/github-actions-magento2/setup-magento@v9.1.0
+      - uses: graycoreio/github-actions-magento2/setup-magento@v9.3.0
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
+          magento_repository: ${{ matrix.repository }}
 
       - name: Add the Hyvä and extension repositories
         working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -69,7 +72,7 @@ jobs:
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: composer require "$(jq -r .name "$GITHUB_WORKSPACE/composer.json"):@dev" --no-install
 
-      - uses: graycoreio/github-actions-magento2/cache-magento@v9.1.0
+      - uses: graycoreio/github-actions-magento2/cache-magento@v9.3.0
         with:
           composer_cache_key: ${{ matrix.magento }}
           working-directory: ${{ steps.setup-magento.outputs.path }}
@@ -80,7 +83,7 @@ jobs:
         env:
           COMPOSER_MIRROR_PATH_REPOS: 1
 
-      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.1.0
+      - uses: graycoreio/github-actions-magento2/setup-di-compile@v9.3.0
         with:
           path: ${{ steps.setup-magento.outputs.path }}
 
