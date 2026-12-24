@@ -14,7 +14,7 @@ in `mage-os/module-blog`; this only replaces what is rendered and how it is styl
 | --- | --- |
 | Hyvä | **3.x (Tailwind 4)** — verified. Hyvä 2 / Tailwind 3 is best-effort; see below. |
 | Also needs | `hyva-themes/magento2-compat-module-fallback` (a hard requirement, not bundled with the theme) |
-| Blog | `mage-os/module-blog` ^1.3 |
+| Blog | `mage-os/module-blog` ^1.3 or ^2.0 |
 
 ## Install
 
